@@ -71,8 +71,24 @@ func TestSprintf(t *testing.T) {
 	}
 }
 
+func TestSprintfEscapedPlaceholders(t *testing.T) {
+	params := map[string]any{"name": "Go", "count": 7}
+	for _, tc := range []struct{ format, want string }{
+		{"%%(name)s", "%(name)s"},
+		{"%%(count)02d %(name)s %(count)02d", "%(count)02d Go 07"},
+		{"%%%(name)s", "%Go"},
+		{"%%%%(name)s", "%%(name)s"},
+		{"%5.2%%(name)s", "%Go"},
+		{"%[1]%%(name)s", "%Go"},
+	} {
+		if got := Sprintf(tc.format, params); got != tc.want {
+			t.Errorf("Sprintf(%q) = %q, want %q", tc.format, got, tc.want)
+		}
+	}
+}
+
 func TestNPrintf(t *testing.T) {
-	pat := "%(brother)s loves %(sister)s. %(sister)s also loves %(brother)s.\n"
+	pat := "%%(brother)s: %(brother)s loves %(sister)s. %(sister)s also loves %(brother)s.\n"
 	params := map[string]any{
 		"sister":  "Susan",
 		"brother": "Louis",
@@ -102,7 +118,7 @@ func TestNPrintf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = "Louis loves Susan. Susan also loves Louis.\n"
+	const want = "%(brother)s: Louis loves Susan. Susan also loves Louis.\n"
 	if string(output) != want {
 		t.Errorf("NPrintf output = %q, want %q", output, want)
 	}

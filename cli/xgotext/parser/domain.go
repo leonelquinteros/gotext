@@ -186,7 +186,7 @@ msgstr ""
 func (d *Domain) Save(path string) error {
 	file, err := os.Create(path)
 	if err != nil {
-		return fmt.Errorf("failed to domain: %w", err)
+		return fmt.Errorf("failed to create domain file: %w", err)
 	}
 
 	writeErr := d.writePOT(file)
