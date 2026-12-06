@@ -178,13 +178,17 @@ func (g *GoFile) InspectCallExpr(n *ast.CallExpr) {
 	if argumentOffset > len(n.Args) {
 		return
 	}
-	args := make([]*ast.BasicLit, len(n.Args)-argumentOffset)
+	def := gotextGetter[name]
+	callArgs := n.Args[argumentOffset:]
+	args := make([]*ast.BasicLit, min(len(callArgs), def.MaxArgIndex()+1))
 	resolving := make(map[types.Object]bool)
-	for idx, arg := range n.Args[argumentOffset:] {
-		args[idx] = g.resolveStringLiteral(arg, n.Pos(), resolving)
+	for _, index := range [...]int{def.Domain, def.ID, def.Plural, def.Context} {
+		if index >= 0 && index < len(args) {
+			args[index] = g.resolveStringLiteral(callArgs[index], n.Pos(), resolving)
+		}
 	}
 
-	g.ParseGetter(gotextGetter[name], args, g.callPosition(n))
+	g.ParseGetter(def, args, g.callPosition(n))
 }
 
 func isGotextGetterObject(object types.Object, name string) bool {

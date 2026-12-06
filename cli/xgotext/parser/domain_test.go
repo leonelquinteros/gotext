@@ -83,6 +83,12 @@ msgid "test"
 msgstr ""`,
 		},
 		{
+			name:        "non-UTF-8 message bytes retain replacement runes",
+			translation: Translation{MsgID: "café \xff\n"},
+			want: `msgid "café �\n"
+msgstr ""`,
+		},
+		{
 			name:        "explicit empty context",
 			translation: Translation{MsgID: "test", HasContext: true},
 			want: `msgctxt ""
