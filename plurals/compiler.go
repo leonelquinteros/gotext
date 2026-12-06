@@ -424,34 +424,25 @@ func validateParentheses(s string) error {
 }
 
 func stripRedundantOuterParens(s string) string {
-	if len(s) < 2 || s[0] != '(' {
+	outer := 0
+	for outer < len(s)/2 && s[outer] == '(' && s[len(s)-1-outer] == ')' {
+		outer++
+	}
+	if outer == 0 {
 		return s
 	}
 
-	leading := 0
-	for leading < len(s) && s[leading] == '(' {
-		leading++
-	}
-
-	openers := make([]int, 0, leading)
-	outer := leading
-	for index := range s {
-		switch s[index] {
+	depth := outer
+	interior := s[outer : len(s)-outer]
+	// The shallowest interior depth counts the layers wrapping the whole expression.
+	for i := range len(interior) {
+		switch interior[i] {
 		case '(':
-			openers = append(openers, index)
+			depth++
 		case ')':
-			if len(openers) == 0 {
-				return s
-			}
-			opener := openers[len(openers)-1]
-			openers = openers[:len(openers)-1]
-			if opener < outer && index != len(s)-1-opener {
-				outer = opener
-			}
+			depth--
+			outer = min(outer, depth)
 		}
-	}
-	if len(openers) != 0 {
-		return s
 	}
 	return s[outer : len(s)-outer]
 }

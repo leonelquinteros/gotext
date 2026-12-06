@@ -432,9 +432,9 @@ func TestDomain_MarshalPluralEscapingAndOrder(t *testing.T) {
 	trans := NewTranslation()
 	trans.ID = "\"leading\" and embedded \"quote\" \\raw"
 	trans.PluralID = "\"plural leading\nembedded \"quote\" and \\\"preserved with \\raw"
-	trans.Trs[2] = "line two\nwith \"quote\" and \\raw"
+	trans.Trs[2] = "line two\n\nwith \"quote\" and \\raw\n"
 	trans.Trs[0] = "\"translation leading\nwith \\raw"
-	trans.Trs[1] = `already \"escaped`
+	trans.Trs[1] = `already \"escaped` + "\n"
 	d.translations[trans.ID] = trans
 
 	data, err := d.MarshalText()
@@ -442,17 +442,23 @@ func TestDomain_MarshalPluralEscapingAndOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	output := string(data)
-	previous := strings.Index(output, "msgid_plural")
-	if previous == -1 {
-		t.Fatal("expected a plural message")
-	}
-	for _, marker := range []string{"msgstr[0]", "msgstr[1]", "msgstr[2]"} {
-		position := strings.Index(output, marker)
-		if position <= previous {
-			t.Fatalf("expected %s after the preceding plural field in %q", marker, output)
-		}
-		previous = position
+	want := `msgid ""
+msgstr ""
+
+msgid "\"leading\" and embedded \"quote\" \\raw"
+msgid_plural ""
+"\"plural leading\n"
+"embedded \"quote\" and \\\"preserved with \\raw"
+msgstr[0] ""
+"\"translation leading\n"
+"with \\raw"
+msgstr[1] "already \\\"escaped\n"
+msgstr[2] ""
+"line two\n"
+"\n"
+"with \"quote\" and \\raw\n"`
+	if got := string(data); got != want {
+		t.Fatalf("MarshalText() = %q, want %q", got, want)
 	}
 
 	roundTrip := NewPo()

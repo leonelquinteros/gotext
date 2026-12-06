@@ -2,10 +2,10 @@ package gotext
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/gob"
-	"fmt"
 	"maps"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -203,9 +203,9 @@ func (do *Domain) pluralForm(n int) int {
 
 // parseHeaders retrieves data from previously parsed headers. it's called by both Mo and Po when parsing
 func (do *Domain) parseHeaders() {
-	raw := ""
-	if _, ok := do.translations[raw]; ok {
-		raw = do.translations[raw].Get()
+	var raw string
+	if header, ok := do.translations[""]; ok {
+		raw = header.Get()
 	}
 
 	// textproto.ReadMIMEHeader() forces keys through CanonicalMIMEHeaderKey(); must read header manually to have one-to-one round-trip of keys
@@ -222,10 +222,10 @@ func (do *Domain) parseHeaders() {
 			continue
 		}
 
-		lowerKey := strings.ToLower(key)
-		if lowerKey == strings.ToLower(languageKey) {
+		switch strings.ToLower(key) {
+		case "language":
 			languageKey = key
-		} else if lowerKey == strings.ToLower(pluralFormsKey) {
+		case "plural-forms":
 			pluralFormsKey = key
 		}
 
@@ -345,10 +345,8 @@ func (do *Domain) Get(str string, vars ...any) string {
 	do.trMutex.RLock()
 	defer do.trMutex.RUnlock()
 
-	if do.translations != nil {
-		if _, ok := do.translations[str]; ok {
-			return FormatString(do.translations[str].Get(), vars...)
-		}
+	if trans, ok := do.translations[str]; ok {
+		return FormatString(trans.Get(), vars...)
 	}
 
 	// Return the same we received by default
@@ -362,10 +360,8 @@ func (do *Domain) Append(b []byte, str string, vars ...any) []byte {
 	do.trMutex.RLock()
 	defer do.trMutex.RUnlock()
 
-	if do.translations != nil {
-		if _, ok := do.translations[str]; ok {
-			return Appendf(b, do.translations[str].Get(), vars...)
-		}
+	if trans, ok := do.translations[str]; ok {
+		return Appendf(b, trans.Get(), vars...)
 	}
 
 	// Return the same we received by default
@@ -404,10 +400,8 @@ func (do *Domain) GetN(str, plural string, n int, vars ...any) string {
 	do.trMutex.RLock()
 	defer do.trMutex.RUnlock()
 
-	if do.translations != nil {
-		if _, ok := do.translations[str]; ok {
-			return FormatString(do.translations[str].GetN(pluralForm), vars...)
-		}
+	if trans, ok := do.translations[str]; ok {
+		return FormatString(trans.GetN(pluralForm), vars...)
 	}
 
 	// Parse plural forms to distinguish between plural and singular
@@ -428,10 +422,8 @@ func (do *Domain) AppendN(b []byte, str, plural string, n int, vars ...any) []by
 	do.trMutex.RLock()
 	defer do.trMutex.RUnlock()
 
-	if do.translations != nil {
-		if _, ok := do.translations[str]; ok {
-			return Appendf(b, do.translations[str].GetN(pluralForm), vars...)
-		}
+	if trans, ok := do.translations[str]; ok {
+		return Appendf(b, trans.GetN(pluralForm), vars...)
 	}
 
 	// Parse plural forms to distinguish between plural and singular
@@ -473,14 +465,8 @@ func (do *Domain) GetC(str, ctx string, vars ...any) string {
 	do.trMutex.RLock()
 	defer do.trMutex.RUnlock()
 
-	if do.contextTranslations != nil {
-		if _, ok := do.contextTranslations[ctx]; ok {
-			if do.contextTranslations[ctx] != nil {
-				if _, ok := do.contextTranslations[ctx][str]; ok {
-					return FormatString(do.contextTranslations[ctx][str].Get(), vars...)
-				}
-			}
-		}
+	if trans, ok := do.contextTranslations[ctx][str]; ok {
+		return FormatString(trans.Get(), vars...)
 	}
 
 	// Return the string we received by default
@@ -493,14 +479,8 @@ func (do *Domain) AppendC(b []byte, str, ctx string, vars ...any) []byte {
 	do.trMutex.RLock()
 	defer do.trMutex.RUnlock()
 
-	if do.contextTranslations != nil {
-		if _, ok := do.contextTranslations[ctx]; ok {
-			if do.contextTranslations[ctx] != nil {
-				if _, ok := do.contextTranslations[ctx][str]; ok {
-					return Appendf(b, do.contextTranslations[ctx][str].Get(), vars...)
-				}
-			}
-		}
+	if trans, ok := do.contextTranslations[ctx][str]; ok {
+		return Appendf(b, trans.Get(), vars...)
 	}
 
 	// Return the string we received by default
@@ -547,12 +527,10 @@ func (do *Domain) GetNC(str, plural string, n int, ctx string, vars ...any) stri
 		pluralForm := do.pluralForm(n)
 
 		do.trMutex.RLock()
-		if translations, ok := do.contextTranslations[ctx]; ok && translations != nil {
-			if trans, ok := translations[str]; ok && trans != nil {
-				translated := trans.GetN(pluralForm)
-				do.trMutex.RUnlock()
-				return FormatString(translated, vars...)
-			}
+		if trans := do.contextTranslations[ctx][str]; trans != nil {
+			translated := trans.GetN(pluralForm)
+			do.trMutex.RUnlock()
+			return FormatString(translated, vars...)
 		}
 		do.trMutex.RUnlock()
 	}
@@ -572,12 +550,10 @@ func (do *Domain) AppendNC(b []byte, str, plural string, n int, ctx string, vars
 		pluralForm := do.pluralForm(n)
 
 		do.trMutex.RLock()
-		if translations, ok := do.contextTranslations[ctx]; ok && translations != nil {
-			if trans, ok := translations[str]; ok && trans != nil {
-				translated := trans.GetN(pluralForm)
-				do.trMutex.RUnlock()
-				return Appendf(b, translated, vars...)
-			}
+		if trans := do.contextTranslations[ctx][str]; trans != nil {
+			translated := trans.GetN(pluralForm)
+			do.trMutex.RUnlock()
+			return Appendf(b, translated, vars...)
 		}
 		do.trMutex.RUnlock()
 	}
@@ -606,14 +582,8 @@ func (do *Domain) IsTranslatedN(str string, n int) bool {
 	do.trMutex.RLock()
 	defer do.trMutex.RUnlock()
 
-	if do.translations == nil {
-		return false
-	}
-	tr, ok := do.translations[str]
-	if !ok || tr == nil {
-		return false
-	}
-	return tr.IsTranslatedN(pluralForm)
+	tr := do.translations[str]
+	return tr != nil && tr.IsTranslatedN(pluralForm)
 }
 
 // IsTranslatedC reports whether a context string is translated
@@ -634,18 +604,8 @@ func (do *Domain) IsTranslatedNC(str string, n int, ctx string) bool {
 	do.trMutex.RLock()
 	defer do.trMutex.RUnlock()
 
-	if do.contextTranslations == nil {
-		return false
-	}
-	translations, ok := do.contextTranslations[ctx]
-	if !ok || translations == nil {
-		return false
-	}
-	tr, ok := translations[str]
-	if !ok || tr == nil {
-		return false
-	}
-	return tr.IsTranslatedN(pluralForm)
+	tr := do.contextTranslations[ctx][str]
+	return tr != nil && tr.IsTranslatedN(pluralForm)
 }
 
 // GetTranslations returns a copy of every translation in the domain. It does not support contexts.
@@ -739,25 +699,17 @@ func (do *Domain) MarshalText() ([]byte, error) {
 		headerKeys = append(headerKeys, k)
 	}
 
-	sort.Slice(headerKeys, func(i, j int) bool {
-		var iOrder int
-		var jOrder int
-		var ok bool
-		if iOrder, ok = headerOrder[strings.ToLower(headerKeys[i])]; !ok {
-			iOrder = 8
+	headerPriority := func(key string) int {
+		if priority, ok := headerOrder[strings.ToLower(key)]; ok {
+			return priority
 		}
-
-		if jOrder, ok = headerOrder[strings.ToLower(headerKeys[j])]; !ok {
-			jOrder = 8
+		return 8
+	}
+	slices.SortFunc(headerKeys, func(a, b string) int {
+		if order := cmp.Compare(headerPriority(a), headerPriority(b)); order != 0 {
+			return order
 		}
-
-		if iOrder < jOrder {
-			return true
-		}
-		if iOrder > jOrder {
-			return false
-		}
-		return headerKeys[i] < headerKeys[j]
+		return cmp.Compare(a, b)
 	})
 
 	for _, k := range headerKeys {
@@ -812,30 +764,23 @@ func (do *Domain) MarshalText() ([]byte, error) {
 		}
 	}
 
-	sort.Slice(references, func(i, j int) bool {
-		if references[i].path < references[j].path {
-			return true
+	slices.SortFunc(references, func(a, b SourceReference) int {
+		if order := cmp.Compare(a.path, b.path); order != 0 {
+			return order
 		}
-		if references[i].path > references[j].path {
-			return false
+		if order := cmp.Compare(a.line, b.line); order != 0 {
+			return order
 		}
-		if references[i].line < references[j].line {
-			return true
+		if order := cmp.Compare(a.context, b.context); order != 0 {
+			return order
 		}
-		if references[i].line > references[j].line {
-			return false
+		if a.hasContext != b.hasContext {
+			if a.hasContext {
+				return 1
+			}
+			return -1
 		}
-
-		if references[i].context < references[j].context {
-			return true
-		}
-		if references[i].context > references[j].context {
-			return false
-		}
-		if references[i].hasContext != references[j].hasContext {
-			return !references[i].hasContext
-		}
-		return references[i].trans.ID < references[j].trans.ID
+		return cmp.Compare(a.trans.ID, b.trans.ID)
 	})
 
 	for _, ref := range references {
@@ -861,7 +806,7 @@ func (do *Domain) MarshalText() ([]byte, error) {
 			for i := range trans.Trs {
 				pluralIndexes = append(pluralIndexes, i)
 			}
-			sort.Ints(pluralIndexes)
+			slices.Sort(pluralIndexes)
 
 			for _, i := range pluralIndexes {
 				buf.WriteString("\nmsgstr[" + strconv.Itoa(i) + "] \"" + EscapeSpecialCharacters(trans.Trs[i]) + "\"")
@@ -874,54 +819,29 @@ func (do *Domain) MarshalText() ([]byte, error) {
 
 // EscapeSpecialCharacters escapes special characters in a string
 func EscapeSpecialCharacters(s string) string {
+	const continuation = "\"\n\""
+
 	var escaped strings.Builder
 	escaped.Grow(len(s))
+	if strings.Contains(strings.TrimSuffix(s, "\n"), "\n") {
+		escaped.WriteString(continuation)
+	}
 
 	for i := range len(s) {
-		switch s[i] {
-		case '\\':
+		switch c := s[i]; c {
+		case '\\', '"':
 			escaped.WriteByte('\\')
-			escaped.WriteByte('\\')
-		case '"':
-			escaped.WriteByte('\\')
-			escaped.WriteByte('"')
+			escaped.WriteByte(c)
+		case '\n':
+			escaped.WriteString(`\n`)
+			if i+1 < len(s) {
+				escaped.WriteString(continuation)
+			}
 		default:
-			escaped.WriteByte(s[i])
+			escaped.WriteByte(c)
 		}
 	}
-
-	s = escaped.String()
-	if strings.Count(s, "\n") == 0 {
-		return s
-	}
-
-	// Handle EOL and multi-lines
-	// Only one line, but finishing with \n
-	if strings.Count(s, "\n") == 1 && strings.HasSuffix(s, "\n") {
-		return strings.ReplaceAll(s, "\n", "\\n")
-	}
-
-	elems := strings.Split(s, "\n")
-	// Skip last element for multiline which is an empty
-	var shouldEndWithEOL bool
-	if elems[len(elems)-1] == "" {
-		elems = elems[:len(elems)-1]
-		shouldEndWithEOL = true
-	}
-	data := []string{(`"`)}
-	for i, v := range elems {
-		l := fmt.Sprintf(`"%s\n"`, v)
-		// Last element without EOL
-		if i == len(elems)-1 && !shouldEndWithEOL {
-			l = fmt.Sprintf(`"%s"`, v)
-		}
-		// Remove finale " to last element as the whole string will be quoted
-		if i == len(elems)-1 {
-			l = strings.TrimSuffix(l, `"`)
-		}
-		data = append(data, l)
-	}
-	return strings.Join(data, "\n")
+	return escaped.String()
 }
 
 func (do *Domain) translatorEncodingSnapshot() *TranslatorEncoding {

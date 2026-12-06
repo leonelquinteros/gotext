@@ -111,66 +111,28 @@ func fileExistsIn(filesystem fs.FS, filename string) bool {
 	return err == nil
 }
 
-func (l *Locale) findExtWithFS(dom, ext string) (fs.FS, string) {
-	p, lang, filesystem := l.snapshotPathLanguageFS()
-
-	filename := path.Join(p, lang, "LC_MESSAGES", dom+"."+ext)
-	if fileExistsIn(filesystem, filename) {
-		return filesystem, filename
-	}
-
-	if len(lang) > 2 {
-		filename = path.Join(p, lang[:2], "LC_MESSAGES", dom+"."+ext)
-		if fileExistsIn(filesystem, filename) {
-			return filesystem, filename
+func findCatalog(filesystem fs.FS, root, lang, name string) (filename, actualLanguage string) {
+	for _, directory := range [...]string{"LC_MESSAGES", ""} {
+		if filename := path.Join(root, lang, directory, name); fileExistsIn(filesystem, filename) {
+			return filename, lang
+		}
+		if len(lang) > 2 {
+			short := lang[:2]
+			if filename := path.Join(root, short, directory, name); fileExistsIn(filesystem, filename) {
+				return filename, short
+			}
 		}
 	}
-
-	filename = path.Join(p, lang, dom+"."+ext)
-	if fileExistsIn(filesystem, filename) {
-		return filesystem, filename
-	}
-
-	if len(lang) > 2 {
-		filename = path.Join(p, lang[:2], dom+"."+ext)
-		if fileExistsIn(filesystem, filename) {
-			return filesystem, filename
-		}
-	}
-
-	return filesystem, ""
+	return "", ""
 }
 
 // GetActualLanguage inspects the filesystem and decides whether to strip
 // a CC part of the ll_CC locale string.
 func (l *Locale) GetActualLanguage(dom string) string {
 	p, lang, filesystem := l.snapshotPathLanguageFS()
-	extensions := []string{"po", "mo"}
-	var fp string
-	for _, ext := range extensions {
-		// 'll' (or 'll_CC') exists, and it was specified as-is
-		fp = path.Join(p, lang, "LC_MESSAGES", dom+"."+ext)
-		if fileExistsIn(filesystem, fp) {
-			return lang
-		}
-		// 'll' exists, but 'll_CC' was specified
-		if len(lang) > 2 {
-			fp = path.Join(p, lang[:2], "LC_MESSAGES", dom+"."+ext)
-			if fileExistsIn(filesystem, fp) {
-				return lang[:2]
-			}
-		}
-		// 'll' (or 'll_CC') exists outside of LC_category, and it was specified as-is
-		fp = path.Join(p, lang, dom+"."+ext)
-		if fileExistsIn(filesystem, fp) {
-			return lang
-		}
-		// 'll' exists outside of LC_category, but 'll_CC' was specified
-		if len(lang) > 2 {
-			fp = path.Join(p, lang[:2], dom+"."+ext)
-			if fileExistsIn(filesystem, fp) {
-				return lang[:2]
-			}
+	for _, ext := range [...]string{"po", "mo"} {
+		if file, actualLanguage := findCatalog(filesystem, p, lang, dom+"."+ext); file != "" {
+			return actualLanguage
 		}
 	}
 	return ""
@@ -183,23 +145,20 @@ func (l *Locale) AddDomain(dom string) {
 		return
 	}
 
-	var poObj Translator
-
-	filesystem, file := l.findExtWithFS(dom, "po")
+	var translator Translator
+	p, lang, filesystem := l.snapshotPathLanguageFS()
+	file, _ := findCatalog(filesystem, p, lang, dom+".po")
 	if file != "" {
-		poObj = NewPoFS(filesystem)
-		// Parse file.
-		poObj.ParseFile(file)
+		translator = NewPoFS(filesystem)
 	} else {
-		filesystem, file = l.findExtWithFS(dom, "mo")
-		if file != "" {
-			poObj = NewMoFS(filesystem)
-			// Parse file.
-			poObj.ParseFile(file)
-		} else {
+		p, lang, filesystem = l.snapshotPathLanguageFS()
+		file, _ = findCatalog(filesystem, p, lang, dom+".mo")
+		if file == "" {
 			return
 		}
+		translator = NewMoFS(filesystem)
 	}
+	translator.ParseFile(file)
 
 	// Save new domain
 	l.Lock()
@@ -210,7 +169,7 @@ func (l *Locale) AddDomain(dom string) {
 	if l.defaultDomain == "" {
 		l.defaultDomain = dom
 	}
-	l.Domains[dom] = poObj
+	l.Domains[dom] = translator
 
 	// Unlock "Save new domain"
 	l.Unlock()
