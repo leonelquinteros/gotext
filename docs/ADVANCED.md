@@ -57,7 +57,12 @@ fmt.Println(gotext.Sprintf("%(name)s is Type %(type)s", map[string]any{
 // Output: Gotext is Type struct
 ```
 
-`NPrintf` is the same helper writing to standard output. Since translation messages go through the exact same formatting pipeline, you can combine both:
+`NPrintf` writes the same formatted text to standard output. Use `%%` for a
+literal percent sign. For example, `%%(name)s` prints `%(name)s` without looking
+up `name`.
+
+To format a translated message with named placeholders, pass the result of
+`Get` to `Sprintf`:
 
 ```go
 msg := gotext.Get("Hello %(name)s!")

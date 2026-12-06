@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -80,6 +81,12 @@ msgstr ""`,
 			},
 			want: `msgctxt "ctx \"quoted\"\\slash\nnext"
 msgid "test"
+msgstr ""`,
+		},
+		{
+			name:        "non-UTF-8 message bytes retain replacement runes",
+			translation: Translation{MsgID: "café \xff\n"},
+			want: `msgid "café �\n"
 msgstr ""`,
 		},
 		{
@@ -362,6 +369,17 @@ func TestDomain_SaveUsesExplicitPath(t *testing.T) {
 	}
 	if !strings.Contains(string(data), `msgid "explicit"`) {
 		t.Fatalf("explicitly saved domain is missing translation: %q", data)
+	}
+}
+
+func TestDomain_SaveReportsCreateFailure(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "missing", "explicit.pot")
+	err := new(Domain).Save(path)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Save(%q) = %v, want a wrapped os.ErrNotExist", path, err)
+	}
+	if !strings.HasPrefix(err.Error(), "failed to create domain file: ") {
+		t.Errorf("Save(%q) = %q, want a create failure diagnostic", path, err)
 	}
 }
 

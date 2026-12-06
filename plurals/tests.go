@@ -88,10 +88,7 @@ func (e and) test(n uint32) bool {
 	if e.left == nil || e.right == nil {
 		return false
 	}
-	if !e.left.test(n) {
-		return false
-	}
-	return e.right.test(n)
+	return e.left.test(n) && e.right.test(n)
 }
 
 type or struct {
@@ -103,10 +100,7 @@ func (e or) test(n uint32) bool {
 	if e.left == nil || e.right == nil {
 		return false
 	}
-	if e.left.test(n) {
-		return true
-	}
-	return e.right.test(n)
+	return e.left.test(n) || e.right.test(n)
 }
 
 type pipe struct {

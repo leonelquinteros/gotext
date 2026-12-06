@@ -59,47 +59,24 @@ func (t *Translation) Dump() string {
 	return strings.Join(data, "\n")
 }
 
-// formatMultiline formats a string as a PO-compatible multiline string.
-// Line breaks are escaped with `\n`.
-func formatMultiline(str string) string {
-	var builder strings.Builder
-	builder.Grow(len(str) * 2)
-
-	builder.WriteRune('"')
-
-	for _, char := range str {
-		if char == '\n' {
-			builder.WriteString("\\n")
-			continue
-		}
-		builder.WriteRune(char)
-	}
-
-	builder.WriteRune('"')
-
-	return builder.String()
-}
-
-// fixSpecialChars escapes special characters (`"` and `\`) in a string.
-func fixSpecialChars(str string) string {
-	var builder strings.Builder
-	builder.Grow(len(str) * 2)
-
-	for _, char := range str {
-		if char == '"' || char == '\\' {
-			builder.WriteRune('\\')
-		}
-		builder.WriteRune(char)
-	}
-
-	return builder.String()
-}
-
-// toMsgIDString returns the spec implementation of multi line support of po files by aligning msgid on it.
 func toMsgIDString(prefix, msgID string) string {
-	id := formatMultiline(fixSpecialChars(msgID))
-
-	return fmt.Sprintf("%s %s", prefix, id)
+	var out strings.Builder
+	out.Grow(len(prefix) + len(msgID) + 3)
+	out.WriteString(prefix)
+	out.WriteString(" \"")
+	for _, char := range msgID {
+		switch char {
+		case '\n':
+			out.WriteString(`\n`)
+		case '"', '\\':
+			out.WriteByte('\\')
+			out.WriteRune(char)
+		default:
+			out.WriteRune(char)
+		}
+	}
+	out.WriteByte('"')
+	return out.String()
 }
 
 // TranslationMap contains a map of translations with the ID as key
@@ -209,7 +186,7 @@ msgstr ""
 func (d *Domain) Save(path string) error {
 	file, err := os.Create(path)
 	if err != nil {
-		return fmt.Errorf("failed to domain: %w", err)
+		return fmt.Errorf("failed to create domain file: %w", err)
 	}
 
 	writeErr := d.writePOT(file)

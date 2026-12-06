@@ -11,18 +11,14 @@ import (
 	"strings"
 )
 
-var re = regexp.MustCompile(`%\(([a-zA-Z0-9_]+)\)[.0-9]*[svTtbcdoqXxUeEfFgGp]`)
+var sprintfTokens = regexp.MustCompile(
+	`%\(([a-zA-Z0-9_]+)\)[.0-9]*[svTtbcdoqXxUeEfFgGp]` +
+		`|%[+#0 \-]*(?:\[\d+\])?(?:\d+|\*)?(?:\.(?:\[\d+\])?(?:\d+|\*)?)?(?:\[\d+\])?%`,
+)
 
 // SimplifiedLocale simplified locale like " en_US"/"de_DE "/en_US.UTF-8/zh_CN/zh_TW/el_GR@euro/... to en_US, de_DE, zh_CN, el_GR...
 func SimplifiedLocale(lang string) string {
-	// en_US/en_US.UTF-8/zh_CN/zh_TW/el_GR@euro/...
-	if idx := strings.Index(lang, ":"); idx != -1 {
-		lang = lang[:idx]
-	}
-	if idx := strings.Index(lang, "@"); idx != -1 {
-		lang = lang[:idx]
-	}
-	if idx := strings.Index(lang, "."); idx != -1 {
+	if idx := strings.IndexAny(lang, ":@."); idx != -1 {
 		lang = lang[:idx]
 	}
 	return strings.TrimSpace(lang)
@@ -79,22 +75,29 @@ func parseSprintf(format string, params map[string]any) (string, []any) {
 }
 
 func reformatSprintf(f string) (string, []string) {
-	matches := re.FindAllStringSubmatchIndex(f, -1)
-	ord := make([]string, 0, len(matches))
-	pair := make([]int, 1, 1+2*len(matches))
-	pair[0] = 0
-
-	for _, match := range matches {
-		ord = append(ord, f[match[2]:match[3]])
-		pair = append(pair, match[2]-1, match[3]+1)
+	if !strings.Contains(f, "%(") {
+		return f, []string{}
 	}
-	pair = append(pair, len(f))
 
+	matches := sprintfTokens.FindAllStringSubmatchIndex(f, -1)
+	var names []string
 	var out strings.Builder
-	out.Grow(len(f))
-	for n := 0; n < len(pair); n += 2 {
-		out.WriteString(f[pair[n]:pair[n+1]])
+	offset := 0
+	for _, match := range matches {
+		if match[2] == -1 {
+			continue
+		}
+		if names == nil {
+			names = make([]string, 0, len(matches))
+			out.Grow(len(f))
+		}
+		out.WriteString(f[offset : match[0]+1])
+		names = append(names, f[match[2]:match[3]])
+		offset = match[3] + 1
 	}
-
-	return out.String(), ord
+	if names == nil {
+		return f, []string{}
+	}
+	out.WriteString(f[offset:])
+	return out.String(), names
 }

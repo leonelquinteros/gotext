@@ -40,7 +40,7 @@ type config struct {
 	// Language set.
 	languages []string
 
-	// Storage for package level methods
+	// The slice is replaced, never modified in place.
 	locales []*Locale
 }
 
@@ -74,7 +74,7 @@ func loadLocales(rebuildCache bool) {
 		globalConfig.locales = locales
 	}
 
-	locales := append([]*Locale(nil), globalConfig.locales...)
+	locales := globalConfig.locales
 	domain := globalConfig.domain
 	globalConfig.Unlock()
 
@@ -178,12 +178,18 @@ func SetLibrary(lib string) {
 	loadLocales(true)
 }
 
+func localesSnapshot() []*Locale {
+	globalConfig.RLock()
+	locales := globalConfig.locales
+	globalConfig.RUnlock()
+	return locales
+}
+
 // GetLocales returns the locales that have been set for the package configuration.
 func GetLocales() []*Locale {
-	globalConfig.RLock()
-	locales := make([]*Locale, len(globalConfig.locales))
-	copy(locales, globalConfig.locales)
-	globalConfig.RUnlock()
+	snapshot := localesSnapshot()
+	locales := make([]*Locale, len(snapshot))
+	copy(locales, snapshot)
 	return locales
 }
 
@@ -191,7 +197,7 @@ func GetLocales() []*Locale {
 //
 // Deprecated: Storage has been renamed to Locale for consistency, use GetLocales instead.
 func GetStorage() *Locale {
-	for _, locale := range GetLocales() {
+	for _, locale := range localesSnapshot() {
 		if locale != nil {
 			return locale
 		}
@@ -276,7 +282,7 @@ func GetD(dom, str string, vars ...any) string {
 	// Try to load default package Locales
 	loadLocales(false)
 
-	locales := GetLocales()
+	locales := localesSnapshot()
 	var fallback *Locale
 	for _, locale := range locales {
 		if locale == nil {
@@ -302,7 +308,7 @@ func GetND(dom, str, plural string, n int, vars ...any) string {
 	// Try to load default package Locales
 	loadLocales(false)
 
-	locales := GetLocales()
+	locales := localesSnapshot()
 	var fallback *Locale
 	for _, locale := range locales {
 		if locale == nil {
@@ -343,7 +349,7 @@ func GetDC(dom, str, ctx string, vars ...any) string {
 	// Try to load default package Locales
 	loadLocales(false)
 
-	locales := GetLocales()
+	locales := localesSnapshot()
 	var fallback *Locale
 	for _, locale := range locales {
 		if locale == nil {
@@ -369,7 +375,7 @@ func GetNDC(dom, str, plural string, n int, ctx string, vars ...any) string {
 	// Try to load default package Locales
 	loadLocales(false)
 
-	locales := GetLocales()
+	locales := localesSnapshot()
 	var fallback *Locale
 	for _, locale := range locales {
 		if locale == nil {
@@ -418,7 +424,7 @@ func IsTranslatedND(dom, str string, n int, langs ...string) bool {
 	}
 
 	loadLocales(false)
-	locales := GetLocales()
+	locales := localesSnapshot()
 	for _, lang := range langs {
 		lang = SimplifiedLocale(lang)
 
@@ -466,7 +472,7 @@ func IsTranslatedNDC(dom, str string, n int, ctx string, langs ...string) bool {
 	}
 
 	loadLocales(false)
-	locales := GetLocales()
+	locales := localesSnapshot()
 	for _, lang := range langs {
 		lang = SimplifiedLocale(lang)
 

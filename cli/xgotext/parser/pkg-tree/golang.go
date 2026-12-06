@@ -112,34 +112,30 @@ func packageDiagnostics(pkgs []*packages.Package) error {
 	return nil
 }
 
-func filterPkgsScoped(pkg *packages.Package) ([]*packages.Package, map[string]*packages.Package) {
+func filterPkgsScoped(root *packages.Package) ([]*packages.Package, map[string]*packages.Package) {
 	cache := make(map[string]*packages.Package, 100)
-	return filterPkgsRecWithCache(pkg, cache), cache
-}
-
-func filterPkgsRecWithCache(pkg *packages.Package, cache map[string]*packages.Package) []*packages.Package {
-	if pkg == nil {
-		return nil
+	if root == nil {
+		return nil, cache
 	}
-	if _, ok := cache[pkg.ID]; ok {
-		return nil
-	}
-	cache[pkg.ID] = pkg
 
 	result := make([]*packages.Package, 0, 100)
-	for _, importedPkg := range pkg.Imports {
-		if importedPkg == nil {
-			continue
+	var visit func(*packages.Package)
+	visit = func(pkg *packages.Package) {
+		cache[pkg.ID] = pkg
+		for _, importedPkg := range pkg.Imports {
+			if importedPkg == nil {
+				continue
+			}
+			if importedPkg.ID == "github.com/leonelquinteros/gotext" {
+				result = append(result, pkg)
+			}
+			if _, seen := cache[importedPkg.ID]; !seen {
+				visit(importedPkg)
+			}
 		}
-		if importedPkg.ID == "github.com/leonelquinteros/gotext" {
-			result = append(result, pkg)
-		}
-		if _, ok := cache[importedPkg.ID]; ok {
-			continue
-		}
-		result = append(result, filterPkgsRecWithCache(importedPkg, cache)...)
 	}
-	return result
+	visit(root)
+	return result, cache
 }
 
 // GoFile handles the parsing of one go file

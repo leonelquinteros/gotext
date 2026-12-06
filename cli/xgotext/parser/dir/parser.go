@@ -4,7 +4,6 @@ import (
 	"io/fs"
 	"log"
 	"path/filepath"
-	"strings"
 
 	"github.com/leonelquinteros/gotext/cli/xgotext/parser"
 )
@@ -48,23 +47,16 @@ func ParseDirRec(dirPath string, exclude []string, data *parser.DomainMap, verbo
 		return err
 	}
 
-	excludeDirs := make([]string, 0, len(exclude))
+	excludeDirs := make(map[string]struct{}, len(exclude))
 	for _, excludeDir := range exclude {
 		if !filepath.IsAbs(excludeDir) {
 			excludeDir = filepath.Join(dirPath, excludeDir)
 		}
 		excludeDir = filepath.Clean(excludeDir)
 
-		// The traversal root is always visited. Exclusions outside the root
-		// cannot match any path WalkDir visits and are ignored.
-		if excludeDir == dirPath {
-			continue
+		if excludeDir != dirPath {
+			excludeDirs[excludeDir] = struct{}{}
 		}
-		rel, relErr := filepath.Rel(dirPath, excludeDir)
-		if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			continue
-		}
-		excludeDirs = append(excludeDirs, excludeDir)
 	}
 
 	return filepath.WalkDir(dirPath, func(path string, entry fs.DirEntry, err error) error {
@@ -73,10 +65,8 @@ func ParseDirRec(dirPath string, exclude []string, data *parser.DomainMap, verbo
 		}
 
 		if entry.IsDir() && entry.Type()&fs.ModeSymlink == 0 {
-			for _, excludeDir := range excludeDirs {
-				if path == excludeDir || strings.HasPrefix(path, excludeDir+string(filepath.Separator)) {
-					return filepath.SkipDir
-				}
+			if _, skip := excludeDirs[path]; skip {
+				return filepath.SkipDir
 			}
 
 			if verbose {
